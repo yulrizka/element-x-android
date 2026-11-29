@@ -53,8 +53,12 @@ import io.element.android.features.home.impl.search.GlobalSearchView
 import io.element.android.features.home.impl.search.RoomListSearchView
 import io.element.android.features.home.impl.spacefilters.SpaceFiltersEvent
 import io.element.android.features.home.impl.spacefilters.SpaceFiltersPager
+import io.element.android.features.home.impl.spacefilters.SpaceFiltersPagerContent
 import io.element.android.features.home.impl.spacefilters.SpaceFiltersState
 import io.element.android.features.home.impl.spacefilters.SpaceFiltersView
+import io.element.android.features.home.impl.spacefilters.SpacePageLazyListStates
+import io.element.android.features.home.impl.spacefilters.forSpacePage
+import io.element.android.features.home.impl.spacefilters.wrapEventSink
 import io.element.android.features.home.impl.spaces.HomeSpacesView
 import io.element.android.libraries.androidutils.throttler.FirstThrottler
 import io.element.android.libraries.designsystem.preview.ElementPreview
@@ -196,6 +200,7 @@ private fun HomeScaffold(
     }
 
     val roomsLazyListState = rememberLazyListState()
+    val spacePageLazyListStates = remember { SpacePageLazyListStates() }
     val spacesLazyListState = rememberLazyListState()
 
     Scaffold(
@@ -242,7 +247,8 @@ private fun HomeScaffold(
                     // scroll to top if selecting the same item
                     if (item == state.currentHomeNavigationBarItem) {
                         val lazyListStateTarget = when (item) {
-                            HomeNavigationBarItem.Chats -> roomsLazyListState
+                            HomeNavigationBarItem.Chats -> spacePageLazyListStates.current(roomListState.spaceFiltersState, roomListState.spacePages)
+                                ?: roomsLazyListState
                             HomeNavigationBarItem.Spaces -> spacesLazyListState
                         }
                         coroutineScope.launch {
@@ -292,14 +298,17 @@ private fun HomeScaffold(
             ) {
                 when (state.currentHomeNavigationBarItem) {
                     HomeNavigationBarItem.Chats -> {
-                        SpaceFiltersPager(roomListState.spaceFiltersState) {
+                        SpaceFiltersPager(roomListState.spaceFiltersState) { pagerContent ->
+                            val spacePage = (pagerContent as? SpaceFiltersPagerContent.Page)?.let { page ->
+                                roomListState.spacePages.firstOrNull { it.spaceId == page.spaceId }
+                            }
                             RoomListContentView(
-                                contentState = roomListState.contentState,
+                                contentState = roomListState.contentState.forSpacePage(spacePage),
                                 filtersState = roomListState.filtersState,
                                 spaceFiltersState = roomListState.spaceFiltersState,
-                                lazyListState = roomsLazyListState,
+                                lazyListState = spacePage?.let { spacePageLazyListStates.get(it.spaceId) } ?: roomsLazyListState,
                                 hideInvitesAvatars = roomListState.hideInvitesAvatars,
-                                eventSink = roomListState.eventSink,
+                                eventSink = spacePage.wrapEventSink(roomListState.eventSink),
                                 onSetUpRecoveryClick = onSetUpRecoveryClick,
                                 onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
                                 onRoomClick = ::onRoomClick,

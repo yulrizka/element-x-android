@@ -48,14 +48,14 @@ sealed interface SpaceFiltersState {
 }
 
 /**
- * The top level spaces which can be reached by swiping the room list, or null if not available in the current state.
+ * The top level spaces which can be reached by swiping the room list.
  */
-fun SpaceFiltersState.topLevelFilters(): ImmutableList<SpaceServiceFilter>? {
+fun SpaceFiltersState.topLevelFilters(): ImmutableList<SpaceServiceFilter> {
     return when (this) {
         is SpaceFiltersState.Unselected -> topLevelFilters
         is SpaceFiltersState.Selected -> topLevelFilters
-        SpaceFiltersState.Disabled,
-        is SpaceFiltersState.Selecting -> null
+        is SpaceFiltersState.Selecting -> availableFilters.filter { it.level == 0 }.toImmutableList()
+        SpaceFiltersState.Disabled -> persistentListOf()
     }
 }
 

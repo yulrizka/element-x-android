@@ -17,26 +17,35 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.spaces.SpaceServiceFilter
 
 private const val ALL_ROOMS_PAGE = 0
 
 /**
+ * What a page of the [SpaceFiltersPager] should render.
+ */
+sealed interface SpaceFiltersPagerContent {
+    /** The main room list, filtered by the current selection. */
+    data object CurrentSelection : SpaceFiltersPagerContent
+
+    /** The rooms of the page for the given top level space, or all the rooms if [spaceId] is null. */
+    data class Page(val spaceId: RoomId?) : SpaceFiltersPagerContent
+}
+
+/**
  * Lets the user swipe horizontally between all the rooms (first page) and each top level space.
- * Swiping selects the matching space filter. Only the settled page renders [content], since the room list is shared.
+ * Swiping selects the matching space filter.
  */
 @Composable
 fun SpaceFiltersPager(
     state: SpaceFiltersState,
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    content: @Composable (SpaceFiltersPagerContent) -> Unit,
 ) {
-    val topLevelFilters = when (state) {
-        is SpaceFiltersState.Selecting -> state.availableFilters.filter { it.level == 0 }
-        else -> state.topLevelFilters().orEmpty()
-    }
+    val topLevelFilters = state.topLevelFilters()
     if (topLevelFilters.isEmpty()) {
-        Box(modifier = modifier.fillMaxSize()) { content() }
+        Box(modifier = modifier.fillMaxSize()) { content(SpaceFiltersPagerContent.CurrentSelection) }
         return
     }
 
@@ -76,8 +85,12 @@ fun SpaceFiltersPager(
         key = { page -> if (page == ALL_ROOMS_PAGE) "all" else topLevelFilters.getOrNull(page - 1)?.spaceRoom?.roomId?.value ?: page },
     ) { page ->
         Box(modifier = Modifier.fillMaxSize()) {
-            if (page == pagerState.settledPage) {
-                content()
+            // A selected sub-space has no page of its own, so the main room list is rendered on the current page instead
+            val isSubSpaceSelected = state is SpaceFiltersState.Selected && targetPage == null
+            when {
+                isSubSpaceSelected -> if (page == pagerState.settledPage) content(SpaceFiltersPagerContent.CurrentSelection)
+                page == ALL_ROOMS_PAGE -> content(SpaceFiltersPagerContent.Page(spaceId = null))
+                else -> topLevelFilters.getOrNull(page - 1)?.let { content(SpaceFiltersPagerContent.Page(it.spaceRoom.roomId)) }
             }
         }
     }

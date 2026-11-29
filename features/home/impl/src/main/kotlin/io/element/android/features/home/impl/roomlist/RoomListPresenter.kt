@@ -34,6 +34,7 @@ import io.element.android.features.home.impl.search.GlobalSearchState
 import io.element.android.features.home.impl.search.RoomListSearchEvent
 import io.element.android.features.home.impl.search.RoomListSearchState
 import io.element.android.features.home.impl.spacefilters.SpaceFiltersState
+import io.element.android.features.home.impl.spacefilters.SpacePageRoomLists
 import io.element.android.features.home.impl.spacefilters.into
 import io.element.android.features.home.impl.spacefilters.selectedFilter
 import io.element.android.features.invite.api.SeenInvitesStore
@@ -94,6 +95,7 @@ class RoomListPresenter(
     private val featureFlagService: FeatureFlagService,
     private val sessionStore: SessionStore,
     private val localRoomMuteStore: LocalRoomMuteStore,
+    private val spacePageRoomLists: SpacePageRoomLists,
 ) : Presenter<RoomListState> {
     private val encryptionService = client.encryptionService
 
@@ -104,6 +106,10 @@ class RoomListPresenter(
         val filtersState = filtersPresenter.present()
         val searchState = searchPresenter.present()
         val spaceFiltersState = spaceFiltersPresenter.present()
+        val spacePages = spacePageRoomLists.present(
+            spaceFiltersState = spaceFiltersState,
+            chipFilters = filtersState.selectedFilters().map { filter -> filter.into() },
+        )
         val acceptDeclineInviteState = acceptDeclineInvitePresenter.present()
         val globalSearchState = globalSearchPresenter.present()
 
@@ -214,6 +220,7 @@ class RoomListPresenter(
             hideInvitesAvatars = hideInvitesAvatar,
             canReportRoom = canReportRoom,
             eventSink = ::handleEvent,
+            spacePages = spacePages,
         )
     }
 
