@@ -14,8 +14,10 @@ import io.element.android.libraries.matrix.test.spaces.FakeSpaceService
 import io.element.android.tests.testutils.awaitLastSequentialItem
 import io.element.android.tests.testutils.test
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SpaceFiltersPresenterTest {
@@ -258,11 +260,105 @@ class SpaceFiltersPresenterTest {
         }
     }
 
+    @Test
+    fun `present - persisted selection is restored once the space is available`() = runTest {
+        val work = aSpaceServiceFilter(displayName = "Work", roomId = RoomId("!work:example.com"))
+        val spaceService = FakeSpaceService()
+        val store = InMemorySpaceFilterSelectionStore(selectedSpaceId = work.spaceRoom.roomId)
+        val presenter = createSpaceFiltersPresenter(
+            matrixClient = FakeMatrixClient(spaceService = spaceService),
+            selectionStore = store,
+        )
+        presenter.test {
+            spaceService.emitSpaceFilters(listOf(work))
+            val state = awaitLastSequentialItem() as SpaceFiltersState.Selected
+            assertThat(state.selectedFilter).isEqualTo(work)
+        }
+    }
+
+    @Test
+    fun `present - persisted selection falls back to Unselected when the space is not available`() = runTest {
+        val work = aSpaceServiceFilter(displayName = "Work", roomId = RoomId("!work:example.com"))
+        val spaceService = FakeSpaceService()
+        val store = InMemorySpaceFilterSelectionStore(selectedSpaceId = RoomId("!left:example.com"))
+        val presenter = createSpaceFiltersPresenter(
+            matrixClient = FakeMatrixClient(spaceService = spaceService),
+            selectionStore = store,
+        )
+        presenter.test {
+            spaceService.emitSpaceFilters(listOf(work))
+            advanceTimeBy(11.seconds)
+            val state = awaitLastSequentialItem()
+            assertThat(state).isInstanceOf(SpaceFiltersState.Unselected::class.java)
+        }
+    }
+
+    @Test
+    fun `present - selecting and clearing a filter is persisted`() = runTest {
+        val work = aSpaceServiceFilter(displayName = "Work", roomId = RoomId("!work:example.com"))
+        val spaceService = FakeSpaceService()
+        val store = InMemorySpaceFilterSelectionStore()
+        val presenter = createSpaceFiltersPresenter(
+            matrixClient = FakeMatrixClient(spaceService = spaceService),
+            selectionStore = store,
+        )
+        presenter.test {
+            spaceService.emitSpaceFilters(listOf(work))
+            val unselectedState = awaitLastSequentialItem() as SpaceFiltersState.Unselected
+            unselectedState.eventSink(SpaceFiltersEvent.Unselected.SelectFilter(work))
+            val selectedState = awaitLastSequentialItem() as SpaceFiltersState.Selected
+            assertThat(store.selectedSpaceId).isEqualTo(work.spaceRoom.roomId)
+
+            selectedState.eventSink(SpaceFiltersEvent.Selected.ClearSelection)
+            assertThat(awaitLastSequentialItem()).isInstanceOf(SpaceFiltersState.Unselected::class.java)
+            assertThat(store.selectedSpaceId).isNull()
+        }
+    }
+
+    @Test
+    fun `present - SelectFilter in Selected state switches to the other space`() = runTest {
+        val work = aSpaceServiceFilter(displayName = "Work", roomId = RoomId("!work:example.com"))
+        val personal = aSpaceServiceFilter(displayName = "Personal", roomId = RoomId("!personal:example.com"))
+        val spaceService = FakeSpaceService()
+        val store = InMemorySpaceFilterSelectionStore()
+        val presenter = createSpaceFiltersPresenter(
+            matrixClient = FakeMatrixClient(spaceService = spaceService),
+            selectionStore = store,
+        )
+        presenter.test {
+            spaceService.emitSpaceFilters(listOf(work, personal))
+            val unselectedState = awaitLastSequentialItem() as SpaceFiltersState.Unselected
+            unselectedState.eventSink(SpaceFiltersEvent.Unselected.SelectFilter(work))
+            val workState = awaitLastSequentialItem() as SpaceFiltersState.Selected
+            workState.eventSink(SpaceFiltersEvent.Selected.SelectFilter(personal))
+            val personalState = awaitLastSequentialItem() as SpaceFiltersState.Selected
+            assertThat(personalState.selectedFilter).isEqualTo(personal)
+            assertThat(store.selectedSpaceId).isEqualTo(personal.spaceRoom.roomId)
+        }
+    }
+
+    @Test
+    fun `present - top level filters only contain level 0 spaces`() = runTest {
+        val work = aSpaceServiceFilter(displayName = "Work", roomId = RoomId("!work:example.com"))
+        val team = aSpaceServiceFilter(displayName = "Team", roomId = RoomId("!team:example.com"), level = 1)
+        val spaceService = FakeSpaceService()
+        val presenter = createSpaceFiltersPresenter(
+            matrixClient = FakeMatrixClient(spaceService = spaceService),
+        )
+        presenter.test {
+            spaceService.emitSpaceFilters(listOf(work, team))
+            val state = awaitLastSequentialItem() as SpaceFiltersState.Unselected
+            assertThat(state.topLevelFilters).containsExactly(work)
+        }
+    }
+
     private fun createSpaceFiltersPresenter(
         matrixClient: FakeMatrixClient = FakeMatrixClient(),
+        selectionStore: SpaceFilterSelectionStore = InMemorySpaceFilterSelectionStore(),
     ): SpaceFiltersPresenter {
         return SpaceFiltersPresenter(
             matrixClient = matrixClient,
+            selectionStore = selectionStore,
         )
     }
 }

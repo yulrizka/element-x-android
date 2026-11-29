@@ -52,6 +52,7 @@ import io.element.android.features.home.impl.search.GlobalSearchEvent
 import io.element.android.features.home.impl.search.GlobalSearchView
 import io.element.android.features.home.impl.search.RoomListSearchView
 import io.element.android.features.home.impl.spacefilters.SpaceFiltersEvent
+import io.element.android.features.home.impl.spacefilters.SpaceFiltersPager
 import io.element.android.features.home.impl.spacefilters.SpaceFiltersState
 import io.element.android.features.home.impl.spacefilters.SpaceFiltersView
 import io.element.android.features.home.impl.spaces.HomeSpacesView
@@ -291,22 +292,24 @@ private fun HomeScaffold(
             ) {
                 when (state.currentHomeNavigationBarItem) {
                     HomeNavigationBarItem.Chats -> {
-                        RoomListContentView(
-                            contentState = roomListState.contentState,
-                            filtersState = roomListState.filtersState,
-                            spaceFiltersState = roomListState.spaceFiltersState,
-                            lazyListState = roomsLazyListState,
-                            hideInvitesAvatars = roomListState.hideInvitesAvatars,
-                            eventSink = roomListState.eventSink,
-                            onSetUpRecoveryClick = onSetUpRecoveryClick,
-                            onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
-                            onRoomClick = ::onRoomClick,
-                            onCreateRoomClick = onStartChatClick,
-                            contentPadding = lazyColumnContentPadding + contentPadding,
-                            modifier = Modifier
-                                .padding(outerPadding)
-                                .consumeWindowInsets(outerPadding)
-                        )
+                        SpaceFiltersPager(roomListState.spaceFiltersState) {
+                            RoomListContentView(
+                                contentState = roomListState.contentState,
+                                filtersState = roomListState.filtersState,
+                                spaceFiltersState = roomListState.spaceFiltersState,
+                                lazyListState = roomsLazyListState,
+                                hideInvitesAvatars = roomListState.hideInvitesAvatars,
+                                eventSink = roomListState.eventSink,
+                                onSetUpRecoveryClick = onSetUpRecoveryClick,
+                                onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
+                                onRoomClick = ::onRoomClick,
+                                onCreateRoomClick = onStartChatClick,
+                                contentPadding = lazyColumnContentPadding + contentPadding,
+                                modifier = Modifier
+                                    .padding(outerPadding)
+                                    .consumeWindowInsets(outerPadding)
+                            )
+                        }
                         SpaceFiltersView(roomListState.spaceFiltersState)
                     }
                     HomeNavigationBarItem.Spaces -> {

@@ -12,6 +12,7 @@ import androidx.compose.runtime.Immutable
 import io.element.android.libraries.matrix.api.roomlist.RoomListFilter
 import io.element.android.libraries.matrix.api.spaces.SpaceServiceFilter
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
 @Immutable
@@ -20,6 +21,7 @@ sealed interface SpaceFiltersState {
 
     data class Unselected(
         val eventSink: (SpaceFiltersEvent.Unselected) -> Unit,
+        val topLevelFilters: ImmutableList<SpaceServiceFilter> = persistentListOf(),
     ) : SpaceFiltersState
 
     data class Selecting(
@@ -41,7 +43,20 @@ sealed interface SpaceFiltersState {
     data class Selected(
         val selectedFilter: SpaceServiceFilter,
         val eventSink: (SpaceFiltersEvent.Selected) -> Unit,
+        val topLevelFilters: ImmutableList<SpaceServiceFilter> = persistentListOf(),
     ) : SpaceFiltersState
+}
+
+/**
+ * The top level spaces which can be reached by swiping the room list, or null if not available in the current state.
+ */
+fun SpaceFiltersState.topLevelFilters(): ImmutableList<SpaceServiceFilter>? {
+    return when (this) {
+        is SpaceFiltersState.Unselected -> topLevelFilters
+        is SpaceFiltersState.Selected -> topLevelFilters
+        SpaceFiltersState.Disabled,
+        is SpaceFiltersState.Selecting -> null
+    }
 }
 
 fun SpaceFiltersState.selectedFilter(): SpaceServiceFilter? {
