@@ -39,6 +39,10 @@ plugins {
     // alias(libs.plugins.gms.google.services)
 }
 
+// Fork: when enabled, the release build reuses the identity of the debug build (application id, OAuth redirect scheme and
+// Firebase configuration), so it can be installed over the debug build and push notifications keep working.
+val forkReleaseWithDebugIdentity = providers.gradleProperty("fork.releaseWithDebugIdentity").orNull.toBoolean()
+
 android {
     namespace = "io.element.android.x"
 
@@ -131,8 +135,11 @@ android {
             resValue(
                 "string",
                 "login_redirect_scheme",
-                oAuthRedirectSchemeBase,
+                if (forkReleaseWithDebugIdentity) "$oAuthRedirectSchemeBase.debug" else oAuthRedirectSchemeBase,
             )
+            if (forkReleaseWithDebugIdentity) {
+                applicationIdSuffix = ".debug"
+            }
             signingConfig = signingConfigs.getByName("debug")
 
             optimization {
@@ -235,6 +242,11 @@ androidComponents {
     onVariants { variant ->
         variant.buildConfigFields?.put("GIT_REVISION", gitRevision.map { BuildConfigField("String", "\"$it\"", null) })
         variant.buildConfigFields?.put("GIT_BRANCH_NAME", gitBranchName.map { BuildConfigField("String", "\"$it\"", null) })
+
+        if (forkReleaseWithDebugIdentity && variant.buildType == "release") {
+            // App resources override the ones of the libraries, so this replaces the release Firebase configuration.
+            variant.sources.res?.addStaticSourceDirectory("../libraries/pushproviders/firebase/src/debug/res")
+        }
 
         // Register the R8 keep rules source folders for optimized build types (release, nightly).
         // Replaces the deprecated `optimization.keepRules.files` DSL (AGP 9+).
