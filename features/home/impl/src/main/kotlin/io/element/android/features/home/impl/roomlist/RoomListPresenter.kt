@@ -56,6 +56,7 @@ import io.element.android.libraries.matrix.api.roomlist.RoomList
 import io.element.android.libraries.matrix.api.roomlist.RoomListFilter
 import io.element.android.libraries.matrix.ui.safety.rememberHideInvitesAvatar
 import io.element.android.libraries.push.api.battery.BatteryOptimizationState
+import io.element.android.libraries.push.api.notifications.LocalRoomMuteStore
 import io.element.android.libraries.sessionstorage.api.SessionStore
 import io.element.android.services.analytics.api.AnalyticsService
 import io.element.android.services.analytics.api.watchers.AnalyticsColdStartWatcher
@@ -92,6 +93,7 @@ class RoomListPresenter(
     private val globalSearchPresenter: Presenter<GlobalSearchState>,
     private val featureFlagService: FeatureFlagService,
     private val sessionStore: SessionStore,
+    private val localRoomMuteStore: LocalRoomMuteStore,
 ) : Presenter<RoomListState> {
     private val encryptionService = client.encryptionService
 
@@ -159,6 +161,9 @@ class RoomListPresenter(
                     leaveRoomState.eventSink(LeaveRoomEvent.LeaveRoom(event.roomId, needsConfirmation = event.needsConfirmation))
                 }
                 is RoomListEvent.SetRoomIsFavorite -> coroutineScope.setRoomIsFavorite(event.roomId, event.isFavorite)
+                is RoomListEvent.SetRoomIsLocallyMuted -> coroutineScope.launch {
+                    localRoomMuteStore.setMuted(client.sessionId, event.roomId, event.isMuted)
+                }
                 is RoomListEvent.MarkAsRead -> coroutineScope.markAsRead(event.roomId)
                 is RoomListEvent.MarkAsUnread -> coroutineScope.markAsUnread(event.roomId)
                 is RoomListEvent.AcceptInvite -> {
@@ -314,10 +319,14 @@ class RoomListPresenter(
                 .map { it.isFavorite }
                 .distinctUntilChanged()
 
-            isFavoriteFlow
-                .onEach { isFavorite ->
-                    contextMenuState.value = initialState.copy(isFavorite = isFavorite)
-                }
+            val isLocallyMutedFlow = localRoomMuteStore.mutedRoomIds(client.sessionId)
+                .map { event.roomSummary.roomId in it }
+                .distinctUntilChanged()
+
+            combine(isFavoriteFlow, isLocallyMutedFlow) { isFavorite, isLocallyMuted ->
+                initialState.copy(isFavorite = isFavorite, isLocallyMuted = isLocallyMuted)
+            }
+                .onEach { contextMenuState.value = it }
                 .flatMapLatest { isShowingContextMenuFlow }
                 .takeWhile { isShowingContextMenu -> isShowingContextMenu }
                 .collect()

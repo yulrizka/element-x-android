@@ -11,10 +11,12 @@ package io.element.android.libraries.push.impl.push
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import io.element.android.libraries.di.annotations.AppCoroutineScope
+import io.element.android.libraries.push.api.notifications.LocalRoomMuteStore
 import io.element.android.libraries.push.impl.notifications.DefaultNotificationDrawerManager
 import io.element.android.libraries.push.impl.notifications.model.NotifiableEvent
 import io.element.android.libraries.push.impl.notifications.model.NotifiableRingingCallEvent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 interface OnNotifiableEventReceived {
@@ -26,10 +28,18 @@ class DefaultOnNotifiableEventReceived(
     private val defaultNotificationDrawerManager: DefaultNotificationDrawerManager,
     @AppCoroutineScope
     private val coroutineScope: CoroutineScope,
+    private val localRoomMuteStore: LocalRoomMuteStore,
 ) : OnNotifiableEventReceived {
     override fun onNotifiableEventsReceived(notifiableEvents: List<NotifiableEvent>) {
         coroutineScope.launch {
-            defaultNotificationDrawerManager.onNotifiableEventsReceived(notifiableEvents.filter { it !is NotifiableRingingCallEvent })
+            val eventsToNotify = notifiableEvents
+                .filter { it !is NotifiableRingingCallEvent }
+                .filterNot { it.isLocallyMuted() }
+            defaultNotificationDrawerManager.onNotifiableEventsReceived(eventsToNotify)
         }
+    }
+
+    private suspend fun NotifiableEvent.isLocallyMuted(): Boolean {
+        return roomId in localRoomMuteStore.mutedRoomIds(sessionId).first()
     }
 }

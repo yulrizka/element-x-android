@@ -69,6 +69,9 @@ fun RoomListContextMenu(
             onFavoriteChange = { isFavorite ->
                 eventSink(RoomListEvent.SetRoomIsFavorite(contextMenu.roomId, isFavorite))
             },
+            onLocallyMutedChange = { isMuted ->
+                eventSink(RoomListEvent.SetRoomIsLocallyMuted(contextMenu.roomId, isMuted))
+            },
             onReportRoomClick = {
                 eventSink(RoomListEvent.HideContextMenu)
                 onReportRoomClick(contextMenu.roomId)
@@ -84,6 +87,7 @@ private fun RoomListModalBottomSheetContent(
     onRoomSettingsClick: () -> Unit,
     onLeaveRoomClick: () -> Unit,
     onFavoriteChange: (isFavorite: Boolean) -> Unit,
+    onLocallyMutedChange: (isMuted: Boolean) -> Unit,
     onRoomMarkReadClick: () -> Unit,
     onRoomMarkUnreadClick: () -> Unit,
     onReportRoomClick: () -> Unit,
@@ -151,6 +155,25 @@ private fun RoomListModalBottomSheetContent(
             ),
             onClick = {
                 onFavoriteChange(!contextMenu.isFavorite)
+            },
+        )
+        ListItem(
+            content = {
+                Text(
+                    text = stringResource(id = R.string.screen_roomlist_mute_on_this_device_android),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            },
+            leadingContent = ListItemContent.Icon(
+                iconSource = IconSource.Vector(
+                    if (contextMenu.isLocallyMuted) CompoundIcons.NotificationsOffSolid() else CompoundIcons.NotificationsOff(),
+                )
+            ),
+            trailingContent = ListItemContent.Switch(
+                checked = contextMenu.isLocallyMuted,
+            ),
+            onClick = {
+                onLocallyMutedChange(!contextMenu.isLocallyMuted)
             },
         )
         ListItem(

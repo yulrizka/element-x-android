@@ -71,7 +71,9 @@ import io.element.android.libraries.matrix.test.verification.FakeSessionVerifica
 import io.element.android.libraries.preferences.api.store.SessionPreferencesStore
 import io.element.android.libraries.preferences.test.InMemorySessionPreferencesStore
 import io.element.android.libraries.push.api.battery.aBatteryOptimizationState
+import io.element.android.libraries.push.api.notifications.LocalRoomMuteStore
 import io.element.android.libraries.push.api.notifications.NotificationCleaner
+import io.element.android.libraries.push.test.notifications.FakeLocalRoomMuteStore
 import io.element.android.libraries.push.test.notifications.FakeNotificationCleaner
 import io.element.android.libraries.sessionstorage.api.SessionStore
 import io.element.android.libraries.sessionstorage.test.InMemorySessionStore
@@ -293,6 +295,30 @@ class RoomListPresenterTest {
 
             val hiddenState = awaitItem()
             assertThat(hiddenState.contextMenu).isEqualTo(RoomListState.ContextMenu.Hidden)
+        }
+    }
+
+    @Test
+    fun `present - toggling local mute from the context menu updates the store and the menu`() = runTest {
+        val room = FakeBaseRoom()
+        val client = FakeMatrixClient().apply {
+            givenGetRoomResult(A_ROOM_ID, room)
+        }
+        val localRoomMuteStore = FakeLocalRoomMuteStore()
+        val presenter = createRoomListPresenter(client = client, localRoomMuteStore = localRoomMuteStore)
+        presenter.test {
+            val initialState = awaitItem()
+            skipItems(1)
+
+            val summary = createRoomListRoomSummary()
+            initialState.eventSink(RoomListEvent.ShowContextMenu(summary))
+            val shownState = awaitItem()
+            assertThat((shownState.contextMenu as RoomListState.ContextMenu.Shown).isLocallyMuted).isFalse()
+
+            shownState.eventSink(RoomListEvent.SetRoomIsLocallyMuted(summary.roomId, isMuted = true))
+            val mutedState = awaitItem()
+            assertThat((mutedState.contextMenu as RoomListState.ContextMenu.Shown).isLocallyMuted).isTrue()
+            assertThat(localRoomMuteStore.mutedRoomIds(client.sessionId).first()).containsExactly(summary.roomId)
         }
     }
 
@@ -771,6 +797,7 @@ class RoomListPresenterTest {
         featureFlagService: FeatureFlagService = FakeFeatureFlagService(),
         markRoomAsRead: MarkRoomAsRead? = null,
         sessionStore: SessionStore = InMemorySessionStore(),
+        localRoomMuteStore: LocalRoomMuteStore = FakeLocalRoomMuteStore(),
     ) = RoomListPresenter(
         client = client,
         leaveRoomPresenter = { leaveRoomState },
@@ -804,5 +831,6 @@ class RoomListPresenterTest {
         coldStartWatcher = FakeAnalyticsColdStartWatcher(),
         featureFlagService = featureFlagService,
         sessionStore = sessionStore,
+        localRoomMuteStore = localRoomMuteStore,
     )
 }
